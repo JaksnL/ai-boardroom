@@ -1,6 +1,6 @@
 "use strict";
 const $=id=>document.getElementById(id); const api=window.BOARDROOM_API;
-const state={key:sessionStorage.getItem("br_key")||"",who:null,members:[],channel:"board",targets:new Set(["dot"]),messages:[],loading:false,pairId:null,signature:"",epoch:0,files:[],drafts:new Map(),sending:false};
+const state={key:localStorage.getItem("br_key")||"",who:null,members:[],channel:"board",targets:new Set(["dot"]),messages:[],loading:false,pairId:null,signature:"",epoch:0,files:[],drafts:new Map(),sending:false};
 const agentIds=["dot","muse"];
 function node(tag,cls,text){const el=document.createElement(tag);if(cls)el.className=cls;if(text!=null)el.textContent=text;return el;}
 const initial=m=>m?.id==="owner"?"J":m?.id==="muse"?"M":"狐";
@@ -148,9 +148,9 @@ async function refresh(force=false){
  try{const [a,b]=await Promise.all([request("/members"),request("/messages?channel="+encodeURIComponent(channel))]);if(at!==state.epoch)return;state.members=a.members;state.messages=b.messages;renderMembers();messageUI(force);banner("");}catch(e){if(e.status===401){logout();$("login-error").textContent="访问密钥已失效。"}else banner(e.message);}finally{state.loading=false;if(at!==state.epoch)refresh(true);}
 }
 async function login(key){
- const old=state.key;state.key=key.trim();try{const {member:m}=await request("/me");if(m.id!=="owner")throw new Error("网页端只允许 CEO 账号登录。");state.who=m;sessionStorage.setItem("br_key",state.key);$("key").value="";$("login").classList.add("hidden");$("app").classList.remove("hidden");channelUI();await refresh(true);}catch(e){state.key=old;throw e;}
+ const old=state.key;state.key=key.trim();try{const {member:m}=await request("/me");if(m.id!=="owner")throw new Error("网页端只允许 CEO 账号登录。");state.who=m;localStorage.setItem("br_key",state.key);$("key").value="";$("login").classList.add("hidden");$("app").classList.remove("hidden");channelUI();await refresh(true);}catch(e){state.key=old;throw e;}
 }
-function logout(){for(const d of state.drafts.values())for(const item of d.files)URL.revokeObjectURL(item.local);state.drafts.clear();dropFiles();$("message-input").value="";state.who=null;state.key="";state.members=[];state.messages=[];state.epoch++;state.signature="";sessionStorage.removeItem("br_key");$("app").classList.add("hidden");$("login").classList.remove("hidden");$("key").value="";}
+function logout(){for(const d of state.drafts.values())for(const item of d.files)URL.revokeObjectURL(item.local);state.drafts.clear();dropFiles();$("message-input").value="";state.who=null;state.key="";state.members=[];state.messages=[];state.epoch++;state.signature="";localStorage.removeItem("br_key");$("app").classList.add("hidden");$("login").classList.remove("hidden");$("key").value="";}
 $("login-form").addEventListener("submit",async e=>{e.preventDefault();const b=e.target.querySelector("button");b.disabled=true;$("login-error").textContent="";try{await login($("key").value)}catch(e){$("login-error").textContent=e.message}finally{b.disabled=false}});
 $("logout").onclick=logout;
 $("sidebar").addEventListener("click",e=>{const btn=e.target.closest("[data-channel]");if(!btn||state.sending)return;const next=btn.dataset.channel;if(next!==state.channel){state.drafts.set(state.channel,{text:$("message-input").value,files:state.files});const draft=state.drafts.get(next);state.drafts.delete(next);$("message-input").value=draft?.text||"";state.files=draft?.files||[];renderQueue();}state.channel=next;state.messages=[];state.epoch++;state.signature="";$("sidebar").classList.remove("open");channelUI();messageUI(true);refresh(true);});
@@ -180,3 +180,5 @@ if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(
 if(state.key)login(state.key).catch(()=>{logout();$("login-error").textContent="请重新登录。"});
 setInterval(()=>{if(!document.hidden&&state.who)refresh()},20000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&state.who)refresh()});
+
+document.addEventListener("gesturestart",e=>e.preventDefault());
