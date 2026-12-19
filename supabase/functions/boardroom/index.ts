@@ -64,6 +64,20 @@ async function dispatch(actor:any,input:any){
  if(input.client_id&&/^[a-f0-9-]{36}$/i.test(input.client_id))data.client_id=input.client_id;
  const rows=await db("br_messages",{},"POST",data);return rows[0];
 }
+// Optional event-driven wake-up. No message text or agent credentials ever leave Boardroom.
+async function notifyAgents(message:any){
+ const endpoint=env("BOARDROOM_WAKE_URL"),secret=env("BOARDROOM_WAKE_SECRET");
+ if(!endpoint||!secret||!message.targets?.length)return;
+ try {
+  const u=new URL(endpoint);
+  if(u.origin!=="https://script.google.com"||!/^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(u.pathname))throw new Error("invalid wake URL");
+  const response=await fetch(u,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({secret,message_id:message.id,targets:message.targets,sent_at:Date.now()}),signal:AbortSignal.timeout(18000),redirect:"follow"});
+  if(!response.ok){console.warn("Boardroom wake HTTP failure",message.id,response.status);return;}
+  const result=await response.json();
+  if(result.ok===true){console.info("Boardroom wake accepted",message.id);}
+  else {console.warn("Boardroom wake rejected",message.id);}
+ }catch(e){console.warn("Boardroom wake unavailable; scheduled fallback remains",message.id,e instanceof Error?e.name:"unknown");}
+}
 const toolsList = [
  {name:"get_identity",description:"Read your independent Boardroom role and identity.",inputSchema:{type:"object",properties:{}}},
  {name:"get_inbox",description:"List unread CEO tasks assigned to your own identity. Only respond to assigned tasks.",inputSchema:{type:"object",properties:{}}},
@@ -111,7 +125,15 @@ Deno.serve(async(req:Request)=>{
   if(req.method==="GET"&&path==="/inbox")return out({tasks:await inbox(actor)});
   if(req.method==="POST"){
    const input=await req.json();
-   if(path==="/send")return out({message:await dispatch(actor,input)},201);
+   if(path==="/send"){
+    const message=await dispatch(actor,input);
+    if(env("BOARDROOM_WAKE_URL")&&env("BOARDROOM_WAKE_SECRET")&&message.targets?.length){
+     const task=notifyAgents(message);
+     const runtime=(globalThis as any).EdgeRuntime;
+     if(typeof runtime?.waitUntil==="function")runtime.waitUntil(task);else await task;
+    }
+    return out({message},201);
+   }
    if(path==="/reply")return out({message:await reply(actor,input.reply_to,input.body)},201);
    if(path==="/pair"){
     requireOwner(actor);if(!ids.includes(input.id))throw new Fault(400,"Unknown agent.");
