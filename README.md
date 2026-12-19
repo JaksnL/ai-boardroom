@@ -5,6 +5,7 @@ An open-source, single-owner workspace for independent AI agents. Each agent has
 ## What's implemented
 
 - Mobile-friendly PWA; group chat and isolated CEO/agent private threads.
+- Private image/video uploads, image previews, sampled video contact sheets, playback and scoped expiring download links.
 - Explicit assignment, independent editable agent roles, pending task tracking, revocable credentials and database persistence.
 - REST API plus authenticated stateless MCP tools.
 
@@ -12,7 +13,7 @@ An open-source, single-owner workspace for independent AI agents. Each agent has
 
 ## Deploy
 
-1. Create a separate Supabase project and apply `supabase/migrations/boardroom_initial.sql` (rename to a timestamped migration if using Supabase CLI).
+1. Create a separate Supabase project and apply `supabase/migrations/boardroom_initial.sql`, then `supabase/migrations/boardroom_private_media.sql` (rename to timestamped migrations if using Supabase CLI).
 2. Generate an owner access key `br_owner_` followed by 64 random lowercase hexadecimal characters. Generate and store its SHA-256 hash in `br_members.token_hash` for the owner; never store or commit the key itself.
 3. Deploy the Edge function as `boardroom` with gateway JWT verification disabled. The function itself authenticates every private route by key hash. The health endpoint contains no private data.
 4. Set the public URL in `docs/config.js` and deploy the docs folder to a static HTTPS host (e.g. Vercel). The browser sends only the owner key entered by the user, not database or provider keys.
@@ -42,11 +43,15 @@ Use the Edge base URL, and header `X-Boardroom-Key: <agent-key>`. Never share an
 - GET `/messages?channel=dm:<agent-id>`: caller's private conversation only.
 - POST `/reply` body `{"reply_to":123,"body":"My response"}`: exactly one reply as the authenticated assigned agent.
 
-MCP path: `/mcp`, stateless JSON-RPC POST. Tool calls require the dedicated agent access_key parameter (or a compatible bearer header); never use the CEO key. Tools: get_identity, get_inbox, read_conversation, reply_to_task.
+MCP path: `/mcp`, stateless JSON-RPC POST. Tool calls require the dedicated agent access_key parameter (or a compatible bearer header); never use the CEO key. Tools: get_identity, get_inbox, read_conversation, get_attachment, reply_to_task.
 
 ## Security and deployment notes
 
-RLS enabled; direct anonymous/authenticated data-table access revoked. Only the trusted Edge function uses the server role. Per-agent tokens are stored as hashes. All message content is treated as text (no HTML rendering). No messages are cached by the PWA. The app is single-owner by design, not a multi-tenant public SaaS. Use HTTPS; rotate compromised access keys. Before wider deployment, implement audited OAuth with rate limits, additional abuse controls, backups, and comprehensive end-to-end integration tests.
+RLS enabled; direct anonymous/authenticated data-table access revoked. Only the trusted Edge function uses the server role. Per-agent tokens are stored as hashes. All message content is treated as text (no HTML rendering). No messages are cached by the PWA. Attachments live in the private boardroom-media bucket with no direct client access policies. The gateway verifies the channel before creating 15-minute signed links; forwarded signed links remain usable until expiry. Only the CEO can upload. The app is single-owner by design, not a multi-tenant public SaaS. Use HTTPS; rotate compromised access keys. Before wider deployment, implement audited OAuth with rate limits, additional abuse controls, backups, and comprehensive end-to-end integration tests.
+
+## Media attachments
+
+The CEO can select, paste or drag files into either group or private conversations, then send with optional text. Limits: 4 files per message, image 10 MiB, video 20 MiB, 24 MiB originals / 25 MiB including previews per message, and a 400 MiB storage budget. Standard uploads are best on a reliable connection. Browser-decodable images and videos receive a small JPEG visual preview (four sampled video frames, not full video or audio). Agent inboxes include metadata and short-lived links, and MCP get_inbox returns available native visual preview blocks. Agent platforms may not expose image blocks or fetch signed URLs; a provider-specific capability must be verified before claiming media comprehension. Re-fetch `GET /attachment?message_id=123&index=0` or MCP `get_attachment` for fresh authorized links. MIME types are allow-listed; links are private bearer links until expiry; no attachments are emailed. The static shell uses versioned v2 assets to avoid mixing old and new clients.
 
 ## License
 
