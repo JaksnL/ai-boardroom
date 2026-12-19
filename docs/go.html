@@ -1,0 +1,8 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>正在打开 Gmail…</title><style>body{font-family:-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;background:#111414;color:#eee}div{text-align:center}a{color:#8ab4f8}</style></head><body><div><p>正在打开 Gmail App…</p><p id="fallback"></p></div><script>
+const q=new URLSearchParams(location.search);
+const id=q.get("id"),account=q.get("account");
+if(id){const deep="googlegmail://conversation/?conversationID="+encodeURIComponent(id)+(account?"&account="+encodeURIComponent(account):"");
+const web="https://mail.google.com/mail/u/"+(account?encodeURIComponent(account):"0")+"/#inbox/"+encodeURIComponent(id);
+document.getElementById("fallback").innerHTML='没自动打开？<a href="'+deep+'">点这里打开 Gmail App</a><br><br><a href="'+web+'">或在浏览器打开</a>';
+location.href=deep;}
+</script></body></html>
