@@ -51,3 +51,15 @@ RLS enabled; direct anonymous/authenticated data-table access revoked. Only the 
 ## License
 
 MIT.
+
+
+## Optional event-driven wake-up (no polling required for normal delivery)
+
+The owner-only `POST /send` route can now asynchronously request a wake-up after a message is persisted. This sends a fixed-format notification to only the targeted agents, **never the task text, private conversation contents, or any Boardroom access key**. Agents must support receiving email instructions from the owner's verified email address and have their own Boardroom connection configured.
+
+1. Create your own Google Apps Script project and copy `integrations/google-apps-script/Code.gs` into the editor. Set private Script Properties `WAKE_SECRET` (a random 32-byte hex string), `DOT_EMAIL`, and `MUSE_EMAIL` to your own verified agent addresses.
+2. Deploy as a Web App executing as yourself, reachable by the server; authorize the send-only MailApp scope. The app validates the separate secret and recent timestamp, limits recipients to the two configured agents, deduplicates message/recipient pairs for the day, and caps wake-up email sends at 80 per day or the remaining Google quota, whichever is lower.
+3. Save the Web App URL and matching secret as Supabase Edge Function secrets `BOARDROOM_WAKE_URL` and `BOARDROOM_WAKE_SECRET`; never commit them. Redeploy the Boardroom function. The server uses a background task to send notifications while returning the persisted message promptly.
+4. Test a fresh assigned task end-to-end, checking the actual agent reply in the group. An accepted wake-up is not an SLA for AI response latency. A periodic agent inbox check can remain as fallback if delivery or a provider's usage allowance is unavailable.
+
+Google's OAuth consent for a private Apps Script may display an unverified-app warning. Review the code and verify ownership, and grant only the send-mail scope. Revoke the app in Google account connections and remove the Supabase wake secret/URL to disable the bridge. No third-party chat application is required.
